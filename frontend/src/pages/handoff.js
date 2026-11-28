@@ -1,7 +1,7 @@
 import { api } from '../api/workspace.js';
 import { table } from '../components/common/table.js';
 import { empty, exportButton, heading } from '../components/common/heading.js';
-import { status } from '../components/common/status.js';
+import { score, status } from '../components/common/status.js';
 import { auditActions } from '../constants/enums.js';
 import { bindForm, notice } from '../hooks/forms.js';
 import { escapeHtml as e, shortId, timeText } from '../utils/format.js';
@@ -30,7 +30,8 @@ export async function handoffPage(profile, account, id) {
         <strong>${e(runs.find(candidate => candidate.id === item.run_id)?.label || shortId(item.run_id))}</strong><span>${status(item.decision)}</span></a>`).join('') || '<p>暂无记录</p>'}</aside>
       <section class="work">
       ${run ? `<label>已完成计算单<select id="choose-review">${selector}</select></label>
-      <p><a href="#results/${run.id}">查看完整结果</a></p>${review ? `<div class="review-record">${status(review.decision)}
+      <p><a href="#results/${run.id}">查看完整结果</a> ${run.score_state ? score(run.score_state) : ''}</p>
+      ${run.score_state === 'invalid' ? '<p class="muted">该单复盘成绩已失效，签审前请确认是否已按当前认牌结果重算。</p>' : ''}${review ? `<div class="review-record">${status(review.decision)}
         <strong>${e(review.reviewer)}</strong><p>${e(review.note)}</p>
         <p class="muted">${review.samples.length} 条交接样本 · ${e(timeText(review.created_at))}</p></div>` :
         form || '<p>此计算单等待复核员签审。</p>'}` :

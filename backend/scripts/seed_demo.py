@@ -3,12 +3,13 @@ import json
 from sqlalchemy import func, select
 
 from migrations.bootstrap import migrate
-from src.business.demo import demo_rows
+from src.business.demo import demo_flows, demo_rows
 from src.business.profile import PROFILE
 from src.config.settings import Session, engine
 from src.constants.workflow import Role
 from src.models.account import Account
 from src.models.dataset import Dataset
+from src.models.flow import FlowRecord, IdentityState
 from src.services.datasets import save_in
 from src.utils.csv_data import parse_csv, render_csv
 from src.utils.passwords import hash_password
@@ -26,10 +27,22 @@ def seed():
                 db.add(Account(email=email, role=role.value, password_hash=hash_password(PASSWORD)))
         db.flush()
         item, created = save_in(db, PROFILE["seed_name"], rows, "seed", audit=False)
+        state = db.get(IdentityState, 1)
+        if state is None:
+            state = IdentityState(id=1, version=0)
+            db.add(state)
+            db.flush()
+        known = set(db.scalars(select(FlowRecord.record_id)))
+        fresh = [row for row in demo_flows(rows) if row["record_id"] not in known]
+        for row in fresh:
+            db.add(FlowRecord(**row, batch=PROFILE["seed_name"], author="seed"))
+        if fresh:
+            state.version += 1
         return {
             "accounts": db.scalar(select(func.count()).select_from(Account)),
             "datasets": db.scalar(select(func.count()).select_from(Dataset)),
             "rows": len(item.rows), "checksum": item.checksum, "created": created,
+            "flows": len(fresh), "identity_version": state.version,
         }
 
 

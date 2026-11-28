@@ -19,12 +19,21 @@ def run_view(run, include_result=False):
     item = {
         "id": run.id, "dataset_id": run.dataset_id, "label": run.label, "parameter": run.parameter,
         "status": run.status, "error": run.error, "actor": run.actor,
+        "score_state": run.score_state, "identity_version": run.identity_version,
         "created_at": utc(run.created_at), "started_at": utc(run.started_at),
         "finished_at": utc(run.finished_at),
     }
     if include_result:
         item["result"] = run.result
     return item
+
+
+def flow_view(record):
+    return {
+        "record_id": record.record_id, "sign_id": record.sign_id, "sample_id": record.sample_id,
+        "station": record.station, "batch": record.batch, "author": record.author,
+        "created_at": utc(record.created_at),
+    }
 
 
 def review_view(review):

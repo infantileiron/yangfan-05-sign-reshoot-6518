@@ -1,7 +1,7 @@
 import { api } from '../api/workspace.js';
 import { resultChart } from '../components/chart.js';
 import { empty, exportButton, heading } from '../components/common/heading.js';
-import { status } from '../components/common/status.js';
+import { score, status } from '../components/common/status.js';
 import { table } from '../components/common/table.js';
 import { escapeHtml as e, shortId, timeText } from '../utils/format.js';
 
@@ -16,7 +16,7 @@ export async function resultsPage(profile, account, id) {
   const actions = run.result ? exportButton('/runs/' + run.id + '/csv', 'analysis.csv', '导出计算结果') : '';
   const intro = heading(profile.labels.results, profile.labels.action, actions) +
     `<div class="result-pick"><label>计算单<select id="choose-result">${selector}</select></label>
-    ${status(run.status)}<span class="muted">${e(timeText(run.created_at))}</span></div>`;
+    ${status(run.status)}${run.score_state ? score(run.score_state) : ''}<span class="muted">${e(timeText(run.created_at))}</span></div>`;
   const mount = root => {
     root.querySelector('#choose-result').onchange = event => { location.hash = '#results/' + event.target.value; };
   };
@@ -30,10 +30,13 @@ export async function resultsPage(profile, account, id) {
     };
   }
   const result = run.result;
+  const banner = run.score_state === 'invalid' ?
+    `<div class="banner" role="alert">晚到的流转记录揭出串组，本次复盘成绩已失效并留存；请按当前认牌结果重新计算。</div>` : '';
   return {
-    html: intro + `<div class="board results-board"><aside class="side">
+    html: intro + banner + `<div class="board results-board"><aside class="side">
       <h2>本次口径</h2><dl class="meta"><dt>${e(profile.parameter.label)}</dt><dd>${e(run.parameter)}</dd>
       <dt>数据版本</dt><dd><a href="#datasets/${run.dataset_id}">${shortId(run.dataset_id)}</a></dd>
+      <dt>认牌版本</dt><dd>V${e(run.identity_version)}</dd>
       </dl><p class="muted">${e(profile.downstream)}</p>
       <a class="button" href="#handoff/${run.id}">查看签审</a>
       </aside><section class="work">

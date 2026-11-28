@@ -3,14 +3,16 @@
 from math import isfinite
 
 from .features import AUDIT, DISPOSITION, FIT, QUEUE, TUNE, partition, vector
+from .identity import regroup
 from .pruning import confirmed, fit_pruned, misrouting
 from .routing import field_steps
 
 
-def analyze(rows: list[dict], parameter: float) -> dict:
+def analyze(rows: list[dict], parameter: float, mapping: dict[str, str]) -> dict:
     if not isfinite(parameter) or not 1 <= parameter <= 8 or parameter != int(parameter):
         raise ValueError("漏派补拍的相对代价须为 1 到 8 的整数。")
-    groups = partition(rows)
+    assigned, shelved, merges = regroup(rows, mapping)
+    groups = partition(assigned)
     model, tune_cost, alpha, original_leaves, leaf_counts = fit_pruned(groups[FIT], groups[TUNE], parameter)
 
     audit = groups[AUDIT]
@@ -41,6 +43,19 @@ def analyze(rows: list[dict], parameter: float) -> dict:
         })
     items.sort(key=lambda row: (row["decision"] == "可用", -row["risk"], row["sample_id"]))
     to_reshoot = sum(row["decision"] == "补拍" for row in items)
+    notes = [
+        f"建树 {len(groups[FIT])} / 定剪枝 {len(groups[TUNE])} / 独立复盘 {len(audit)} 条。",
+        f"按流转记录认牌 {len(assigned)} 张，认不出实物搁置 {len(shelved)} 张，串组归并 {len(merges)} 块牌。",
+        f"叶节点 {original_leaves} → {model.get_n_leaves()}，剪枝系数 {alpha:.4g}，定剪枝代价 {tune_cost:g}。",
+        f"同一复盘组全部留用代价 {missed_only:g}，全部补拍代价 {reshoot_all:g}。",
+        "占比用同叶的训练历史计数，派发依据模型中的代价加权结果。条件边界仅在显示时四舍五入。",
+    ]
+    if shelved:
+        notes.append(f"搁置照片：{'、'.join(shelved[:12])}{' 等' if len(shelved) > 12 else ''}。")
+    if merges:
+        notes.append("串组归并：" + "；".join(
+            f"{merge['sign_id']}（{'、'.join(merge['from'])}→{merge['to']}）" for merge in merges[:6]
+        ) + (" 等。" if len(merges) > 6 else "。"))
     return {
         "summary": f"{len(items)} 张待处置照片，建议补拍 {to_reshoot} 张，{len(items) - to_reshoot} 张可进入编辑复核。",
         "metrics": [
@@ -50,10 +65,8 @@ def analyze(rows: list[dict], parameter: float) -> dict:
             {"label": "复盘总误派代价", "value": int(audit_cost)},
         ],
         "rows": items,
-        "notes": [
-            f"建树 {len(groups[FIT])} / 定剪枝 {len(groups[TUNE])} / 独立复盘 {len(audit)} 条。",
-            f"叶节点 {original_leaves} → {model.get_n_leaves()}，剪枝系数 {alpha:.4g}，定剪枝代价 {tune_cost:g}。",
-            f"同一复盘组全部留用代价 {missed_only:g}，全部补拍代价 {reshoot_all:g}。",
-            "占比用同叶的训练历史计数，派发依据模型中的代价加权结果。条件边界仅在显示时四舍五入。",
-        ],
+        "notes": notes,
+        "shelved": shelved,
+        "merges": merges,
+        "group_map": {row["sample_id"]: row["stage"] for row in assigned if row["stage"] != QUEUE},
     }

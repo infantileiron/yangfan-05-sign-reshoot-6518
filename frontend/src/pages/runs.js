@@ -1,7 +1,7 @@
 import { api } from '../api/workspace.js';
 import { table } from '../components/common/table.js';
 import { heading, empty } from '../components/common/heading.js';
-import { status } from '../components/common/status.js';
+import { score, status } from '../components/common/status.js';
 import { bindForm, notice } from '../hooks/forms.js';
 import { navigate } from '../router/routes.js';
 import { escapeHtml as e, timeText } from '../utils/format.js';
@@ -25,10 +25,11 @@ export async function runsPage(profile, account, id) {
       <section class="work"><div class="work-head"><h2>计算记录</h2><button type="button" class="quiet" id="refresh-runs">刷新</button></div>
       ${runs.length ? table([
         {key:'label',label:'计算单'}, {key:'parameter',label:parameter.label}, {key:'status',label:'状态'},
-        {key:'created_at',label:'提交时间'},
+        {key:'score_state',label:'复盘成绩'}, {key:'created_at',label:'提交时间'},
       ], runs, (run, column, value) => {
         if (column.key === 'label') return `<a href="#results/${run.id}">${e(value)}</a>`;
         if (column.key === 'status') return status(value);
+        if (column.key === 'score_state') return value ? score(value) : '—';
         return column.key === 'created_at' ? e(timeText(value)) : e(value);
       }) : empty('等待首个计算单', '选择数据和参数后提交计算，随后可以在此查看记录。')}
       <details class="details"><summary>算法与适用边界</summary><p>${e(profile.method)}</p></details></section></div>`,

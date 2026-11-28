@@ -4,7 +4,7 @@ from src.business.profile import PROFILE
 from src.controllers import workspace
 from src.routes.dependencies import analyst, current_account, reviewer
 from src.schemas.requests import Import, ReviewRequest, RunRequest
-from src.services import audit, datasets, exports, reviews, runs
+from src.services import audit, datasets, exports, flows, reviews, runs
 
 router = APIRouter(dependencies=[Depends(current_account)])
 
@@ -26,6 +26,16 @@ def import_dataset(body: Import, account=Depends(analyst)):
 
 router.add_api_route("/datasets/{dataset_id}", workspace.dataset_details, methods=["GET"])
 router.add_api_route("/datasets/{dataset_id}/csv", workspace.dataset_csv, methods=["GET"])
+
+
+@router.get("/flows")
+def list_flows():
+    return flows.list_flows()
+
+
+@router.post("/flows", status_code=201)
+def import_flows(body: Import, account=Depends(analyst)):
+    return flows.import_records(body.name, body.csv, account.email)
 
 
 @router.get("/runs")

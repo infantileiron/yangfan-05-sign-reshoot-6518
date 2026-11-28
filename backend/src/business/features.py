@@ -43,7 +43,10 @@ def partition(rows: list[dict]) -> dict[str, list[dict]]:
     for stage in (FIT, TUNE, AUDIT):
         cohort = groups[stage]
         if len(cohort) < 8 or {row["history_label"] for row in cohort} != set(DISPOSITION):
-            raise ValueError(f"{stage}至少需要 8 条记录，且同时包含可用和补拍。")
+            raise ValueError(
+                f"按流转记录归组后，{stage}只有 {len(cohort)} 张；"
+                "各组至少 8 张且需同时包含可用和补拍定案，本次不出新成绩。"
+            )
         cohort.sort(key=lambda row: row["sample_id"])
     if not groups[QUEUE]:
         raise ValueError("需要至少一张待处置照片。")

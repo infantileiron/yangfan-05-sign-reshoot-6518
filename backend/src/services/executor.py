@@ -6,14 +6,16 @@ from datetime import timedelta
 from sqlalchemy import and_, or_, select, update
 
 from src.business.algorithm import analyze
+from src.business.identity import contaminated
 from src.business.profile import PROFILE
 from src.config.settings import ARTIFACTS, Session
-from src.constants.workflow import Stage
+from src.constants.workflow import Score, Stage
 from src.models.base import new_id, utcnow
 from src.models.dataset import Dataset
 from src.models.run import Run
 from src.services.audit import record
 from src.services.exports import result_keys
+from src.services.flows import current_mapping, lock_state
 from src.utils.csv_data import render_csv
 
 log = logging.getLogger(__name__)
@@ -43,7 +45,8 @@ def claim():
         run.started_at = utcnow()
         run.attempts += 1
         dataset = db.get(Dataset, run.dataset_id)
-        return run.id, run.lease, run.parameter, dataset.rows
+        mapping = current_mapping(db)
+        return run.id, run.lease, run.parameter, dataset.rows, mapping
 
 
 def verify_result(result):
@@ -62,12 +65,15 @@ def verify_result(result):
 
 
 def execute(job):
-    run_id, lease, parameter, rows = job
+    run_id, lease, parameter, rows, mapping = job
     artifact = None
     result = None
+    group_map = None
     error = None
     try:
-        result = verify_result(analyze(rows, parameter))
+        outcome = analyze(rows, parameter, mapping)
+        group_map = outcome.pop("group_map")
+        result = verify_result(outcome)
         artifact = f"{run_id}-{lease}.csv"
         path = ARTIFACTS / artifact
         temporary = path.with_suffix(".tmp")
@@ -80,12 +86,24 @@ def execute(job):
         error = "计算或导出失败。请检查输入并重新提交。"
     if error:
         result = None
+        group_map = None
     stage = Stage.FAILED.value if error else Stage.SUCCEEDED.value
     with Session.begin() as db:
+        score_state = None
+        identity_version = None
+        if not error:
+            # Re-verify under the identity lock: a late flow record may have
+            # landed while this run was being computed.
+            state = lock_state(db)
+            identity_version = state.version
+            score_state = Score.INVALID.value if contaminated(group_map, current_mapping(db)) else Score.USABLE.value
         change = db.execute(update(Run).where(Run.id == run_id, Run.lease == lease, Run.status == Stage.RUNNING.value).values(
             status=stage, result=result, artifact=artifact if not error else None, error=error, finished_at=utcnow(),
+            score_state=score_state, identity_version=identity_version, group_map=group_map,
         ))
         if change.rowcount:
             record(db, "worker", f"run_{stage}", run_id)
+            if score_state == Score.INVALID.value:
+                record(db, "worker", "run_invalidated", run_id)
     if artifact and (error or not change.rowcount):
         (ARTIFACTS / artifact).unlink(missing_ok=True)
